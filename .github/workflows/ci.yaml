@@ -6,6 +6,10 @@ on:
       - '*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -17,12 +21,12 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Login to Docker Registry
+      - name: Login to GHCR
         uses: docker/login-action@v3
         with:
-          registry: ${{ secrets.DOCKER_REGISTRY }}
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
@@ -31,17 +35,16 @@ jobs:
           file: ./Dockerfile
           push: true
           pull: true
-          tags: ${{ secrets.DOCKER_IMAGE }}:${{ github.ref_name }}
+          tags: ghcr.io/lnonvo/bark-server:${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Deploy to server via SSH
         uses: appleboy/ssh-action@v1.2.0
         env:
-          DOCKER_REGISTRY: ${{ secrets.DOCKER_REGISTRY }}
-          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-          IMAGE_TAG: ${{ secrets.DOCKER_IMAGE }}:${{ github.ref_name }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ghcr.io/lnonvo/bark-server:${{ github.ref_name }}
           BARK_SERVER_DSN: ${{ secrets.BARK_SERVER_DSN }}
           BARK_SERVER_AI_KEY: ${{ secrets.BARK_SERVER_AI_KEY }}
           BARK_SERVER_AI_MODEL: ${{ secrets.BARK_SERVER_AI_MODEL }}
@@ -51,10 +54,10 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          envs: DOCKER_REGISTRY,DOCKER_USERNAME,DOCKER_PASSWORD,IMAGE_TAG,BARK_SERVER_DSN,BARK_SERVER_AI_KEY,BARK_SERVER_AI_MODEL,BARK_SERVER_AI_URL
+          envs: GHCR_USER,GHCR_TOKEN,IMAGE_TAG,BARK_SERVER_DSN,BARK_SERVER_AI_KEY,BARK_SERVER_AI_MODEL,BARK_SERVER_AI_URL
           script: |
             set -e
-            echo "$DOCKER_PASSWORD" | docker login "$DOCKER_REGISTRY" -u "$DOCKER_USERNAME" --password-stdin
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker pull "$IMAGE_TAG"
             docker stop bark-server || true
             docker rm bark-server || true
